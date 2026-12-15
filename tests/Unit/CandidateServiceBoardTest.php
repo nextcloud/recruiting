@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\AssignmentMapper;
 use OCA\Recruiting\Db\Candidate;
 use OCA\Recruiting\Db\CandidateMapper;
@@ -22,6 +24,7 @@ use OCA\Recruiting\Db\TimelineEventMapper;
 use OCA\Recruiting\Db\VoteMapper;
 use OCA\Recruiting\Exception\ConflictException;
 use OCA\Recruiting\Exception\NotPermittedException;
+use OCA\Recruiting\Exception\ValidationException;
 use OCA\Recruiting\Service\ActivityPublisher;
 use OCA\Recruiting\Service\ActivityPurgeService;
 use OCA\Recruiting\Service\CandidateService;
@@ -52,9 +55,11 @@ class CandidateServiceBoardTest extends TestCase {
 	private PermissionService&MockObject $permissions;
 	private StageService&MockObject $stages;
 	private MailService&MockObject $mail;
+	private AuditLogger&MockObject $auditLogger;
 	private CandidateService $service;
 
 	protected function setUp(): void {
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 		$this->candidateMapper = $this->createMock(CandidateMapper::class);
 		$this->assignmentMapper = $this->createMock(AssignmentMapper::class);
 		$this->permissions = $this->createMock(PermissionService::class);
@@ -93,6 +98,7 @@ class CandidateServiceBoardTest extends TestCase {
 			$time,
 			$l10n,
 			$this->createMock(PortalService::class),
+			$this->auditLogger,
 		);
 	}
 
@@ -213,6 +219,7 @@ class CandidateServiceBoardTest extends TestCase {
 		$this->permissions->method('assertCanManageCandidate')->willThrowException(new NotPermittedException('no'));
 		$this->mail->expects($this->never())->method('sendToCandidate');
 		$this->stages->expects($this->never())->method('apply');
+		$this->auditLogger->expects($this->never())->method('log');
 
 		$this->expectException(NotPermittedException::class);
 		$this->service->rejectCandidate('observer', $this->candidate(5, Candidate::STAGE_NEW), 'other', 'Subject', 'Body');
@@ -237,5 +244,28 @@ class CandidateServiceBoardTest extends TestCase {
 
 		$this->assertSame(['mail', 'stage'], $order);
 		$this->assertSame('position_filled', $candidate->getRejectionReason());
+	}
+
+	public function testRejectCandidateIsAuditLoggedWithItsOpening(): void {
+		$this->auditLogger->expects($this->once())->method('log')
+			->with(Operation::CandidateRejected, 'Candidate %s of opening %s was rejected', ['candidateId' => 5, 'openingId' => 7]);
+
+		$this->service->rejectCandidate('hr', $this->candidate(5, Candidate::STAGE_NEW), 'position_filled', null, null);
+	}
+
+	public function testRejectCandidateWithoutOpeningIsAuditLogged(): void {
+		$candidate = $this->candidate(5, Candidate::STAGE_NEW);
+		$candidate->setOpeningId(null);
+		$this->auditLogger->expects($this->once())->method('log')
+			->with(Operation::CandidateRejected, 'Candidate %s was rejected', ['candidateId' => 5]);
+
+		$this->service->rejectCandidate('hr', $candidate, 'other', null, null);
+	}
+
+	public function testRejectingARejectedCandidateIsNotAuditLogged(): void {
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(ValidationException::class);
+		$this->service->rejectCandidate('hr', $this->candidate(5, Candidate::STAGE_REJECTED), 'other', null, null);
 	}
 }

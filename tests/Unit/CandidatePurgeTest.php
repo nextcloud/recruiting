@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\Candidate;
 use OCA\Recruiting\Db\CandidateMapper;
 use OCA\Recruiting\Exception\NotPermittedException;
@@ -67,6 +69,7 @@ class CandidatePurgeTest extends TestCase {
 			->willThrowException(new NotPermittedException('Recruiter access required'));
 		$this->mock(CandidateMapper::class)->expects($this->never())->method('delete');
 		$this->mock(InterviewService::class)->expects($this->never())->method('scrubForCandidate');
+		$this->mock(AuditLogger::class)->expects($this->never())->method('log');
 
 		$this->expectException(NotPermittedException::class);
 		$this->service()->destroy('intern', 5);
@@ -76,6 +79,8 @@ class CandidatePurgeTest extends TestCase {
 		$candidate = $this->candidate();
 		$this->mock(CandidateMapper::class)->method('find')->with(5)->willReturn($candidate);
 		$this->mock(CandidateMapper::class)->expects($this->once())->method('delete')->with($candidate);
+		$this->mock(AuditLogger::class)->expects($this->once())->method('log')
+			->with(Operation::CandidateDeleted, 'Candidate %s was deleted', ['candidateId' => 5]);
 
 		$this->service()->destroy('hr', 5);
 	}

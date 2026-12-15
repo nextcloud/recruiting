@@ -8,9 +8,12 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\CandidateMapper;
 use OCA\Recruiting\Db\Opening;
 use OCA\Recruiting\Db\OpeningMapper;
+use OCA\Recruiting\Db\TeamMember;
 use OCA\Recruiting\Db\TeamMemberMapper;
 use OCA\Recruiting\Exception\NotPermittedException;
 use OCA\Recruiting\Exception\ValidationException;
@@ -20,6 +23,7 @@ use OCA\Recruiting\Service\TalkService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
 use OCP\IURLGenerator;
+use OCP\IUser;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +38,8 @@ class OpeningServiceTest extends TestCase {
 	private CandidateMapper&MockObject $candidateMapper;
 	private PermissionService&MockObject $permissions;
 	private TalkService&MockObject $talk;
+	private IUserManager&MockObject $userManager;
+	private AuditLogger&MockObject $auditLogger;
 	private OpeningService $service;
 
 	protected function setUp(): void {
@@ -42,6 +48,8 @@ class OpeningServiceTest extends TestCase {
 		$this->candidateMapper = $this->createMock(CandidateMapper::class);
 		$this->permissions = $this->createMock(PermissionService::class);
 		$this->talk = $this->createMock(TalkService::class);
+		$this->userManager = $this->createMock(IUserManager::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $params = []) => vsprintf($text, $params));
@@ -52,10 +60,11 @@ class OpeningServiceTest extends TestCase {
 			$this->candidateMapper,
 			$this->permissions,
 			$this->talk,
-			$this->createMock(IUserManager::class),
+			$this->userManager,
 			$this->createMock(ITimeFactory::class),
 			$this->createMock(IURLGenerator::class),
 			$l10n,
+			$this->auditLogger,
 		);
 	}
 
@@ -123,5 +132,54 @@ class OpeningServiceTest extends TestCase {
 
 		$this->expectException(NotPermittedException::class);
 		$this->service->revision('stranger', 7);
+	}
+
+	public function testCreatingAnOpeningAuditLogsItsTeam(): void {
+		$this->openingMapper->method('insert')->willReturn($this->opening());
+		$this->openingMapper->method('find')->willReturn($this->opening());
+		$this->userManager->method('get')->with('alice')->willReturn($this->createMock(IUser::class));
+		$this->auditLogger->expects($this->once())->method('log')
+			->with(Operation::OpeningTeamUpdated, 'Hiring team of opening %s was set to %s', ['openingId' => 7, 'members' => 'alice (manager)']);
+
+		$this->service->create('hr', ['title' => 'Backend Engineer', 'team' => [['uid' => 'alice', 'role' => TeamMember::ROLE_MANAGER]]]);
+	}
+
+	public function testChangingTheTeamIsAuditLogged(): void {
+		$this->openingMapper->method('find')->willReturn($this->opening());
+		$this->userManager->method('get')->willReturn($this->createMock(IUser::class));
+		$this->teamMapper->expects($this->exactly(2))->method('insert');
+		$this->auditLogger->expects($this->once())->method('log')
+			->with(Operation::OpeningTeamUpdated, 'Hiring team of opening %s was set to %s', ['openingId' => 7, 'members' => 'alice (interviewer), bob (observer)']);
+
+		$this->service->update('hr', 7, ['team' => [
+			['uid' => 'alice', 'role' => TeamMember::ROLE_INTERVIEWER],
+			['uid' => 'bob', 'role' => TeamMember::ROLE_OBSERVER],
+			['uid' => 'alice', 'role' => TeamMember::ROLE_MANAGER],
+		]]);
+	}
+
+	public function testEmptyingTheTeamIsAuditLogged(): void {
+		$this->openingMapper->method('find')->willReturn($this->opening());
+		$this->teamMapper->expects($this->once())->method('deleteForOpening')->with(7);
+		$this->auditLogger->expects($this->once())->method('log')
+			->with(Operation::OpeningTeamUpdated, 'Hiring team of opening %s was set to no members', ['openingId' => 7]);
+
+		$this->service->update('hr', 7, ['team' => []]);
+	}
+
+	public function testUpdatesWithoutTeamAreNotAuditLogged(): void {
+		$this->openingMapper->method('find')->willReturn($this->opening());
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->service->update('hr', 7, ['title' => 'Platform Engineer']);
+	}
+
+	public function testRejectedTeamChangesAreNotAuditLogged(): void {
+		$this->openingMapper->method('find')->willReturn($this->opening());
+		$this->teamMapper->expects($this->never())->method('deleteForOpening');
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(ValidationException::class);
+		$this->service->update('hr', 7, ['team' => [['uid' => 'alice', 'role' => 'boss']]]);
 	}
 }
