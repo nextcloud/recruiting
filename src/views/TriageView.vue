@@ -33,7 +33,7 @@
 				{ folder: ingestion.status.quarantineFolder }) }}
 		</NcNoteCard>
 
-		<NcLoadingIcon v-if="loading" :size="44" class="triage-view__loading" />
+		<NcLoadingIcon v-if="loading && !candidates.length" :size="44" class="triage-view__loading" />
 		<NcEmptyContent
 			v-else-if="candidates.length === 0"
 			:name="t('recruiting', 'Inbox zero!')"
@@ -63,6 +63,13 @@
 					</div>
 				</template>
 			</CandidateCard>
+			<NcButton
+				v-if="hasMore"
+				variant="tertiary"
+				:disabled="loading"
+				@click="load(candidates.length)">
+				{{ t('recruiting', 'Show more') }}
+			</NcButton>
 		</div>
 	</div>
 </template>
@@ -71,6 +78,7 @@
 import { showError } from '@nextcloud/dialogs'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
@@ -89,6 +97,7 @@ export default {
 		InboxArrowDown,
 		NcActionButton,
 		NcActions,
+		NcButton,
 		NcEmptyContent,
 		NcLoadingIcon,
 		NcNoteCard,
@@ -105,6 +114,8 @@ export default {
 	data() {
 		return {
 			candidates: [],
+			hasMore: false,
+			requestToken: 0,
 			ingestion: null,
 			loading: true,
 		}
@@ -112,7 +123,7 @@ export default {
 
 	watch: {
 		'sidebar.version': function() {
-			this.load(true)
+			this.load()
 		},
 	},
 
@@ -132,17 +143,23 @@ export default {
 			}
 		},
 
-		async load(silent = false) {
-			if (!silent) {
-				this.loading = true
-			}
+		async load(offset = 0) {
+			const token = ++this.requestToken
+			this.loading = true
 			try {
-				const { data } = await api.getTriage()
-				this.candidates = data
+				const { data } = await api.getTriage({ offset })
+				if (token === this.requestToken) {
+					this.candidates = offset === 0 ? data.cards : [...this.candidates, ...data.cards]
+					this.hasMore = data.hasMore
+				}
 			} catch (error) {
-				showError(errorMessage(error, this.t('recruiting', 'Could not load the triage inbox')))
+				if (token === this.requestToken) {
+					showError(errorMessage(error, this.t('recruiting', 'Could not load the triage inbox')))
+				}
 			} finally {
-				this.loading = false
+				if (token === this.requestToken) {
+					this.loading = false
+				}
 			}
 		},
 
@@ -156,7 +173,7 @@ export default {
 			}
 			try {
 				await api.deleteCandidate(candidate.id)
-				this.load(true)
+				this.load()
 				this.session.refresh()
 			} catch (error) {
 				showError(errorMessage(error, this.t('recruiting', 'Could not delete the candidate')))
