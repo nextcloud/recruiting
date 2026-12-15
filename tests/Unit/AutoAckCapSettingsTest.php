@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
 use OCA\Recruiting\Controller\SettingsController;
 use OCA\Recruiting\Db\Opening;
 use OCA\Recruiting\Notification\Notifier;
@@ -78,7 +79,7 @@ class AutoAckCapSettingsTest extends TestCase {
 		$config->method('getImapConfig')->willReturn(['host' => '', 'port' => 993, 'security' => 'ssl', 'user' => '', 'password' => '']);
 		$config->method('getAutoAckDailyCap')->willReturn(25);
 		$config->expects($this->once())->method('setAutoAckDailyCap')->with(25);
-		$controller = new SettingsController('recruiting', $request, $config, $this->createMock(IngestionService::class), $this->createMock(IGroupManager::class), $this->createMock(IL10N::class));
+		$controller = new SettingsController('recruiting', $request, $config, $this->createMock(IngestionService::class), $this->createMock(IGroupManager::class), $this->createMock(IL10N::class), $this->createMock(AuditLogger::class));
 
 		$response = $controller->update();
 

@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Service;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\Assignment;
 use OCA\Recruiting\Db\AssignmentMapper;
 use OCA\Recruiting\Db\CandidateMapper;
@@ -31,6 +33,7 @@ class ScreeningService {
 		private ActivityPublisher $activity,
 		private ITimeFactory $timeFactory,
 		private IL10N $l10n,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -64,6 +67,10 @@ class ScreeningService {
 			$assignment->setAssignedBy($actorUid);
 			$assignment->setCreatedAt($this->timeFactory->getDateTime());
 			$this->assignmentMapper->insert($assignment);
+			$this->auditLogger->log(Operation::ScreenerAssigned, 'User %s was assigned as screener of candidate %s', [
+				'uid' => $uid,
+				'candidateId' => $candidateId,
+			]);
 
 			$this->timeline->record($candidateId, TimelineEvent::TYPE_SCREENER_ASSIGNED, $actorUid, ['screener' => $uid]);
 			$this->notifications->notify([$uid], NotificationService::SUBJECT_SCREENER_ASSIGNED, $candidate, $actorUid);
@@ -82,6 +89,10 @@ class ScreeningService {
 			return;
 		}
 		$this->assignmentMapper->delete($assignment);
+		$this->auditLogger->log(Operation::ScreenerUnassigned, 'User %s was removed as screener of candidate %s', [
+			'uid' => $uid,
+			'candidateId' => $candidateId,
+		]);
 		$this->timeline->record($candidateId, TimelineEvent::TYPE_SCREENER_REMOVED, $actorUid, ['screener' => $uid]);
 	}
 

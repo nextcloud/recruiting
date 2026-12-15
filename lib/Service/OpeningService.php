@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Service;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\Candidate;
 use OCA\Recruiting\Db\CandidateMapper;
 use OCA\Recruiting\Db\Opening;
@@ -32,6 +34,7 @@ class OpeningService {
 		private ITimeFactory $timeFactory,
 		private IURLGenerator $urlGenerator,
 		private IL10N $l10n,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -275,6 +278,16 @@ class OpeningService {
 			$member->setUid($uid);
 			$member->setRole($role);
 			$this->teamMapper->insert($member);
+		}
+		if ($validated === []) {
+			$this->auditLogger->log(Operation::OpeningTeamUpdated, 'Hiring team of opening %s was set to no members', [
+				'openingId' => $openingId,
+			]);
+		} else {
+			$this->auditLogger->log(Operation::OpeningTeamUpdated, 'Hiring team of opening %s was set to %s', [
+				'openingId' => $openingId,
+				'members' => implode(', ', array_map(static fn (array $member): string => $member[0] . ' (' . $member[1] . ')', $validated)),
+			]);
 		}
 	}
 

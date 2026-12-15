@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
 use OCA\Recruiting\Db\AssignmentMapper;
 use OCA\Recruiting\Db\Candidate;
 use OCA\Recruiting\Db\CandidateMapper;
@@ -107,6 +108,7 @@ class CandidateMergeTest extends TestCase {
 			$timeFactory,
 			$l10n,
 			$this->createMock(PortalService::class),
+			$this->createMock(AuditLogger::class),
 		);
 	}
 

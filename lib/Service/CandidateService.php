@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Service;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\Assignment;
 use OCA\Recruiting\Db\AssignmentMapper;
 use OCA\Recruiting\Db\Candidate;
@@ -71,6 +73,7 @@ class CandidateService {
 		private ITimeFactory $timeFactory,
 		private IL10N $l10n,
 		private PortalService $portal,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -483,6 +486,18 @@ class CandidateService {
 		$candidate->setRejectionReason($reason);
 		$this->stages->apply($candidate, Candidate::STAGE_REJECTED, $uid, ['reason' => $reason], allowFromTerminal: true);
 		$this->activity->publish($candidate, 'candidate_rejected', $uid);
+
+		$openingId = $candidate->getOpeningId();
+		if ($openingId === null) {
+			$this->auditLogger->log(Operation::CandidateRejected, 'Candidate %s was rejected', [
+				'candidateId' => $candidate->getId(),
+			]);
+		} else {
+			$this->auditLogger->log(Operation::CandidateRejected, 'Candidate %s of opening %s was rejected', [
+				'candidateId' => $candidate->getId(),
+				'openingId' => $openingId,
+			]);
+		}
 	}
 
 	/**
@@ -530,6 +545,9 @@ class CandidateService {
 	public function destroy(string $uid, int $id): void {
 		$this->permissions->assertRecruiter($uid);
 		$this->purge($this->candidateMapper->find($id));
+		$this->auditLogger->log(Operation::CandidateDeleted, 'Candidate %s was deleted', [
+			'candidateId' => $id,
+		]);
 	}
 
 	/**
