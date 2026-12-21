@@ -22,7 +22,7 @@ export default {
 
 	// Candidates
 	getCandidates: (openingId, params = {}) => axios.get(url(`/api/openings/${openingId}/candidates`), { params }),
-	getTriage: () => axios.get(url('/api/triage')),
+	getTriage: (params = {}) => axios.get(url('/api/triage'), { params }),
 	getIngestionStatus: () => axios.get(url('/api/ingestion-status')),
 	getMyReviews: () => axios.get(url('/api/my-reviews')),
 	getMyInterviews: () => axios.get(url('/api/my-interviews')),
