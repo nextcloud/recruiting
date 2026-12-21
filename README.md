@@ -453,6 +453,21 @@ handles common PDFs and discards anything that does not look like text.
 | `recruiting:retention:run [--dry-run]` | Anonymize or delete candidates whose retention period is over; lists each group (triage, rejected/withdrawn, closed openings, expired pool consent) with count and reason |
 | `recruiting:documents:extract-text [--limit=N]` | Extract the text of documents stored before text extraction existed |
 
+## Audit log
+
+With the Auditing / Logging app (`admin_audit`) enabled, these actions are written to the audit log. Entries carry IDs only: no candidate names, e-mail addresses, rejection reasons or setting values.
+
+| Operation | Logged when |
+|---|---|
+| `recruiting.candidate.deleted` | A recruiter deletes a candidate with all their documents, votes, comments, interviews and offers |
+| `recruiting.candidate.exported` | A recruiter downloads the data export (personal data and documents) of a candidate |
+| `recruiting.candidate.rejected` | A candidate is rejected, on their own or in a bulk rejection (the reason and the mail text are not logged) |
+| `recruiting.document.deleted` | A document (such as a CV) is deleted from a candidate |
+| `recruiting.screener.assigned` | A user is assigned as screener of a candidate, which gives them access to the candidate |
+| `recruiting.screener.unassigned` | A user is removed as screener of a candidate |
+| `recruiting.opening_team.updated` | The hiring team of an opening is set, when the opening is created or edited (the members and their roles are logged) |
+| `recruiting.settings.updated` | An admin changes the Recruiting admin settings (setting names are logged, not their values) |
+
 ## Development
 
 ```bash

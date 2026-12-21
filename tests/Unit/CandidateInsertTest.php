@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Tests\Unit;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
 use OCA\Recruiting\Db\AssignmentMapper;
 use OCA\Recruiting\Db\Candidate;
 use OCA\Recruiting\Db\CandidateMapper;
@@ -81,6 +82,7 @@ class CandidateInsertTest extends TestCase {
 			$time,
 			$this->createMock(IL10N::class),
 			$portal,
+			$this->createMock(AuditLogger::class),
 		);
 
 		$candidate = $service->insertCandidate(3, 'Grace', 'grace@example.org', '', Candidate::SOURCE_REFERRAL, 'bob', 'bob');

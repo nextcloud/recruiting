@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Controller;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Service\BulkRejectService;
 use OCA\Recruiting\Service\CandidateService;
 use OCA\Recruiting\Service\ExportService;
@@ -33,6 +35,7 @@ class CandidateController extends Controller {
 		private PermissionService $permissions,
 		private BulkRejectService $bulkReject,
 		private IUserSession $userSession,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -125,6 +128,9 @@ class CandidateController extends Controller {
 			$this->permissions->assertRecruiter($this->uid());
 			$candidate = $this->candidates->find($id);
 			$zip = $this->export->buildZip($candidate);
+			$this->auditLogger->log(Operation::CandidateExported, 'Candidate %s was exported', [
+				'candidateId' => $id,
+			]);
 			// ITempManager removes the file at the end of the request
 			return new DataDownloadResponse((string)file_get_contents($zip['path']), $zip['name'], 'application/zip');
 		});

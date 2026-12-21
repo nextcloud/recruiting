@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Recruiting\Controller;
 
+use OCA\Recruiting\AuditLog\AuditLogger;
+use OCA\Recruiting\AuditLog\Operation;
 use OCA\Recruiting\Db\DocumentMapper;
 use OCA\Recruiting\Db\TimelineEvent;
 use OCA\Recruiting\Service\CandidateService;
@@ -38,6 +40,7 @@ class DocumentController extends Controller {
 		private TimelineService $timeline,
 		private IMimeTypeDetector $mimeDetector,
 		private IUserSession $userSession,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -106,6 +109,10 @@ class DocumentController extends Controller {
 			$candidate = $this->candidates->find($document->getCandidateId());
 			$this->permissions->assertCanManageCandidate($this->uid(), $candidate);
 			$this->documents->delete($document);
+			$this->auditLogger->log(Operation::DocumentDeleted, 'Document %s of candidate %s was deleted', [
+				'documentId' => $id,
+				'candidateId' => $document->getCandidateId(),
+			]);
 			return ['deleted' => true];
 		});
 	}
